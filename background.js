@@ -16,7 +16,14 @@ function addUrl(tabId, url) {
   urls.add(url);
   if (urls.size !== sizeBefore) {
     updateBadge(tabId, urls.size);
+    pushUrlsToTab(tabId, urls);
   }
+}
+
+function pushUrlsToTab(tabId, urls) {
+  api.tabs
+    .sendMessage(tabId, { type: "URLS_UPDATED", urls: Array.from(urls) })
+    .catch(() => {});
 }
 
 function updateBadge(tabId, count) {
@@ -30,6 +37,7 @@ function updateBadge(tabId, count) {
 function clearTab(tabId) {
   detectedUrls.delete(tabId);
   api.action.setBadgeText({ text: "", tabId });
+  pushUrlsToTab(tabId, []);
 }
 
 api.webRequest.onBeforeRequest.addListener(
@@ -57,6 +65,9 @@ api.tabs.onUpdated.addListener((tabId, changeInfo) => {
 api.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "GET_URLS") {
     const urls = Array.from(detectedUrls.get(message.tabId) ?? []);
+    sendResponse(urls);
+  } else if (message.type === "GET_SELF_URLS" && sender.tab) {
+    const urls = Array.from(detectedUrls.get(sender.tab.id) ?? []);
     sendResponse(urls);
   } else if (message.type === "CLEAR_URLS") {
     clearTab(message.tabId);
