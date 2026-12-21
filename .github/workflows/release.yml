@@ -16,6 +16,9 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Validate manifest.base.json
         run: |
@@ -35,9 +38,45 @@ jobs:
             console.log('manifest.base.json OK - version ' + manifest.version);
           "
 
-      - name: Read extension version
+      # If the tag for the current manifest version already exists, no one
+      # bumped the version for this merge, so auto-bump minor (x.Y.0). If the
+      # version was already changed manually (e.g. a major bump), its tag
+      # won't exist yet, so it's used as-is and left alone.
+      - name: Determine version
         id: version
-        run: echo "version=$(node -p "require('./manifest.base.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          CURRENT_VERSION=$(node -p "require('./manifest.base.json').version")
+          TAG="v$CURRENT_VERSION"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists - auto-bumping minor version"
+            NEW_VERSION=$(node -e "
+              const [major, minor] = '$CURRENT_VERSION'.split('.').map(Number);
+              console.log(\`\${major}.\${minor + 1}.0\`);
+            ")
+            echo "bumped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Tag $TAG not found - using manifest version as-is"
+            NEW_VERSION="$CURRENT_VERSION"
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Bump manifest/package version and commit
+        if: steps.version.outputs.bumped == 'true'
+        run: |
+          node -e "
+            const fs = require('fs');
+            for (const file of ['manifest.base.json', 'package.json']) {
+              const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+              data.version = '${{ steps.version.outputs.version }}';
+              fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+            }
+          "
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add manifest.base.json package.json
+          git commit -m "chore: bump version to v${{ steps.version.outputs.version }} [skip ci]"
+          git push origin HEAD:main
 
   # Chrome pipeline: assemble the unpacked folder and zip it the same way
   # the Chrome Web Store expects (plain zip of the extension root).
@@ -47,6 +86,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Build Chrome package
         run: node scripts/build.js chrome
@@ -70,6 +111,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -106,6 +149,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Download Chrome artifact
