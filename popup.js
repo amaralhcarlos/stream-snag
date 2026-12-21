@@ -6,8 +6,9 @@ const clearBtn = document.getElementById("clear-btn");
 
 let activeTabId = null;
 
-function ffmpegCommand(url) {
-  return `ffmpeg -i "${url}" -c copy output.mp4`;
+function ffmpegCommand(url, pageTitle) {
+  const command = `ffmpeg -i "${url}" -c copy output.mp4`;
+  return pageTitle ? `# ${pageTitle}\n${command}` : command;
 }
 
 async function copyToClipboard(text) {
@@ -24,9 +25,17 @@ function flashCopied(button) {
   }, 1500);
 }
 
-function createUrlItem(url) {
+function createUrlItem(url, pageTitle) {
   const li = document.createElement("li");
   li.className = "url-item";
+
+  if (pageTitle) {
+    const pageText = document.createElement("span");
+    pageText.className = "page-text";
+    pageText.textContent = pageTitle;
+    pageText.title = pageTitle;
+    li.appendChild(pageText);
+  }
 
   const urlText = document.createElement("span");
   urlText.className = "url-text";
@@ -48,7 +57,7 @@ function createUrlItem(url) {
   copyFfmpegBtn.className = "action-btn copy-ffmpeg-btn";
   copyFfmpegBtn.textContent = "Copiar ffmpeg";
   copyFfmpegBtn.addEventListener("click", async () => {
-    await copyToClipboard(ffmpegCommand(url));
+    await copyToClipboard(ffmpegCommand(url, pageTitle));
     flashCopied(copyFfmpegBtn);
   });
 
@@ -61,7 +70,7 @@ function createUrlItem(url) {
   return li;
 }
 
-function render(urls) {
+function render(urls, pageTitle) {
   urlList.textContent = "";
 
   if (urls.length === 0) {
@@ -74,9 +83,11 @@ function render(urls) {
   urlList.style.display = "flex";
 
   for (const url of urls) {
-    urlList.appendChild(createUrlItem(url));
+    urlList.appendChild(createUrlItem(url, pageTitle));
   }
 }
+
+let activePageTitle = "";
 
 async function loadUrls() {
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
@@ -85,8 +96,9 @@ async function loadUrls() {
     return;
   }
   activeTabId = tab.id;
+  activePageTitle = tab.title ?? "";
   const urls = await api.runtime.sendMessage({ type: "GET_URLS", tabId: activeTabId });
-  render(urls ?? []);
+  render(urls ?? [], activePageTitle);
 }
 
 clearBtn.addEventListener("click", async () => {
