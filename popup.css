@@ -69,6 +69,16 @@ body {
   padding: 8px 10px;
 }
 
+.page-text {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #8888a8;
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+
 .url-text {
   display: block;
   white-space: nowrap;
