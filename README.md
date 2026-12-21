@@ -68,7 +68,13 @@ npm run build          # both
 pipeline per browser:
 
 1. `validate` — checks `manifest.base.json` (required fields,
-   `manifest_version: 3`) and reads the version.
+   `manifest_version: 3`) and determines the release version. If the tag for
+   the current `manifest.base.json` version already exists, no one bumped it
+   for this merge, so it auto-bumps the minor version (`x.Y.0`), writes it
+   back to `manifest.base.json` and `package.json`, and commits that to
+   `main`. To ship a major version instead, bump it yourself in
+   `manifest.base.json` (and `package.json`) before merging — the workflow
+   leaves a version alone whenever its tag doesn't exist yet.
 2. `build-chrome` — builds `dist/chrome` and zips it into
    `streamsnag-chrome-v<version>.zip`, the format expected by the Chrome Web
    Store.
